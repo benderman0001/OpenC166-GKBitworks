@@ -532,6 +532,29 @@ TEST_CASE("Ports: PWM drives P7.0..P7.3 through the latch") {
     CHECK((m->read16(0xFFD0) & 1) == 1);  // the CPU reads the latch
 }
 
+TEST_CASE("Ports: EXICON routes P2.14 edges to CC14IR without capturing T1") {
+    auto m = idle_machine();
+    auto* ports = m->find_device<Ports>();
+    const int p2 = ports->find("P2");
+    m->write16(0xFE9C, 0x1234);
+    for (unsigned mode = 1; mode <= 3; ++mode) {
+        m->write16(0xF1C0, static_cast<std::uint16_t>(mode << 12));
+        for (bool rising : {true, false}) {
+            m->sfr_set(0xFF94, 0x2C);
+            ports->set_input(*m, p2, rising ? 0x4000 : 0, 0x4000);
+            const bool request = (mode & (rising ? 1u : 2u)) != 0;
+            CHECK(m->sfr_get(0xFF94) == (request ? 0xAC : 0x2C));
+            CHECK(m->sfr_get(0xFE9C) == 0x1234);
+        }
+        m->write16(0xFF58, 0x0B00);  // Both edges would normally capture T1.
+    }
+    m->write16(0xF1C0, 0xC000);  // Only EX7 remains enabled.
+    m->sfr_set(0xFF94, 0);
+    ports->set_input(*m, p2, 0x4000, 0x4000);
+    CHECK(m->sfr_get(0xFF94) == 0x80);
+    CHECK(m->sfr_get(0xFE9C) == 0);
+}
+
 TEST_CASE("Ports: a CAPCOM pin's edge captures, a compare drives the latch") {
     auto m = idle_machine();
     auto* ports = m->find_device<Ports>();

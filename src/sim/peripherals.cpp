@@ -328,6 +328,7 @@ void Asc0::after_load(Machine& m, bool replay) {
 // ---- CAPCOM ----------------------------------------------------------------
 
 namespace {
+constexpr Addr kExicon = 0xF1C0;
 constexpr Addr kCcm[8] = {0xFF52, 0xFF54, 0xFF56, 0xFF58, 0xFF22, 0xFF24, 0xFF26, 0xFF28};
 Addr cc_addr(int ch) { return ch < 16 ? 0xFE80u + 2u * static_cast<Addr>(ch) : 0xFE60u + 2u * static_cast<Addr>(ch - 16); }
 Addr cc_ic(int ch) {
@@ -414,6 +415,7 @@ void Capcom::configure(Machine& m, int i) {
 }
 
 void Capcom::attach(Machine& m) {
+    m.set_hook(kExicon, SfrHook{});
     for (int i = 0; i < 4; ++i) {
         SfrHook h;
         h.read = [this, i](Machine& mm, Addr, std::uint16_t) { return value(mm, i); };
@@ -520,6 +522,15 @@ void Capcom::event(Machine& m, std::uint32_t tag) {
 
 void Capcom::input_edge(Machine& m, int ch, bool rising) {
     if (ch < 0 || ch > 31) return;
+    // C167CS User's Manual, p. 5-28: EX0..7 share CC8..15 interrupt
+    // nodes. A fast input replaces the capture path, even on a rejected edge.
+    if (ch >= 8 && ch <= 15) {
+        const int edges = (m.sfr_get(kExicon) >> (2 * (ch - 8))) & 3;
+        if (edges != 0) {
+            if (edges & (rising ? 1 : 2)) set_ir(m, cc_ic(ch));
+            return;
+        }
+    }
     const int md = mode(m, ch);
     const bool take = (md == 1 && rising) || (md == 2 && !rising) || md == 3;
     if (!take) return;
