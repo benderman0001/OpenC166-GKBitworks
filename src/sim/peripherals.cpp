@@ -449,7 +449,11 @@ void Capcom::attach(Machine& m) {
     for (int g = 0; g < 8; ++g) {
         SfrHook h;
         h.write = [this, g](Machine& mm, Addr, std::uint16_t, std::uint16_t) {
-            for (int ch = 4 * g; ch < 4 * g + 4; ++ch) schedule_compare(mm, ch);
+            for (int ch = 4 * g; ch < 4 * g + 4; ++ch) {
+                // Experimental: disabling a channel ends its one-shot compare state.
+                if (mode(mm, ch) == 0) matched_this_period_ &= ~(1u << ch);
+                schedule_compare(mm, ch);
+            }
         };
         m.set_hook(kCcm[g], h);
     }

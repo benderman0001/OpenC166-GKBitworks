@@ -668,3 +668,20 @@ TEST_CASE("GPT2: CT3 selects T3 pins instead of CAPIN") {
     ports->set_input(*m, p3, 0, 0x10);
     CHECK(m->sfr_get(0xFF6A) == 0x80);
 }
+TEST_CASE("CAPCOM experiment: disable and re-enable rearms only that mode 2 channel") {
+    auto m = idle_machine();
+    auto* cc = m->find_device<Capcom>();
+    m->write16(0xFF52, 0x66);
+    m->write16(0xFE80, 1);
+    m->write16(0xFE82, 1);
+    m->write16(0xFE50, 1);
+    CHECK(cc->matches(0) == 1);
+    CHECK(cc->matches(1) == 1);
+    m->write16(0xFF52, 0x60);
+    m->write16(0xFE80, 2);
+    m->write16(0xFE82, 2);
+    m->write16(0xFF52, 0x66);
+    m->write16(0xFE50, 2);
+    CHECK(cc->matches(0) == 2);
+    CHECK(cc->matches(1) == 1);
+}
